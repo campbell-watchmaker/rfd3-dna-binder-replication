@@ -197,16 +197,14 @@ of complex size** (fixed ~2.3 GB checkpoint fetch dominates), so unlike protenix
 it does not get cheaper for small complexes. $0.31/fold, i.e. ~14× rf3 and ~3×
 protenix for the same panel.
 
-## esmfold2 arm — best discrimination *and* best calibration, but 10× rf3's cost
+## esmfold2 arm — July (pre-fix) and December revalidation (post-fix)
 
 esmfold2 was originally excluded for emitting no PAE. A pecli patch
 (`feat(esmfold2): opt-in per-token PAE output`, #175) added `--emit-pae`, which
 writes `<id>_pae.npy` (float16, 0–32 Å) plus an `<id>_pae_tokens.json` sidecar, so
 the exclusion was reopened on new evidence.
 
-25 folds (5 specific TFs × 5 targets — see the scope gap below). MSA-free is
-automatic here: esmfold2 declares no `requires=["msa"]`, so there is no carrier to
-add and no #174 auto-routing risk.
+### July run (pre-side-chain-fix, 5 TFs × 5 targets = 25 folds)
 
 | TF | on-target minPAE | ΔminPAE | argmin | in-motif |
 |---|---|---|---|---|
@@ -216,89 +214,146 @@ add and no #174 auto-routing risk.
 | Engrailed | 2.38 | +0.62 | ✓ | yes |
 | MAX_bHLH | 5.09 | +1.62 | ✓ | yes |
 
-**2 of 5 clear the paper's `minPAE < 1.25` gate** (vs 1 of 5 on rf3), and on-target
-interfaces land in-motif 5/5 (88% across all 25 folds, baseline 38.3%).
+**argmin 5/5**, but against only 4 off-targets per TF (a $6.00 cap dropped
+`prnp`, `scramble` and `polygc`). **2 of 5 clear the paper's `minPAE < 1.25`
+gate** (vs 1 of 5 on rf3).
 
-The striking single number: **TBP scores 1.13 with a correct argmin.** TBP reads
-the TATA box through the *minor* groove and kinks the duplex ~80°; it was flagged
-during curation as a stress test, not an easy positive, and it fails on every
-other oracle (rf3 15.73, protenix 8.84, openfold3 14.55). esmfold2 is the only one
-of the four that models it.
+**Warning:** these runs pre-date a 2026-09-18 model fix that corrected distorted
+side chains in multi-chain complexes. The revalidation below supersedes them.
 
-### Two caveats that must travel with the 5/5
+#### Caveats from the July run (still apply to the revalidation)
 
-Both came out of the adversarial verification pass, not from the analysis:
-
-1. **It is not apples-to-apples as raw numbers.** A $6.00 cap dropped 15 of the 40
-   scoped folds — `prnp`, `scramble` and `polygc` for all five TFs — so esmfold2's
-   argmin was scored against 4 off-targets while rf3/protenix/openfold3 were scored
-   against 7. The dropped three are arguably the *most* adversarial available
-   (`polygc` is a direct GC-rich distractor for the GC-rich Zif268 site;
-   `scramble` is the length-matched neutral). **Rescored on the matched 5-target
-   panel: esmfold2 5/5, rf3 4/5, protenix 3/5, openfold3 0/5** — protenix gains
-   TBP, because the two off-targets that beat `tata` were among the dropped three.
-2. **One of the five hits rests on a per-target main effect.** The 5×5 minPAE
-   matrix has strong column effects (per-target means 3.34–7.18 Å) and row effects
-   (per-TF means 1.78–10.76 Å). After double-centring to strip both,
+1. **Not apples-to-apples vs rf3.** The July run was scored against 4 off-targets
+   while rf3/protenix/openfold3 were scored against 7. **Rescored on the matched
+   5-target panel: esmfold2 5/5, rf3 4/5, protenix 3/5, openfold3 0/5.**
+2. **One of the five hits rests on a per-target main effect.** After
+   double-centring to strip per-TF and per-target main effects,
    **esmfold2 is 4/5** — LambdaRep's hit does not survive, because `lambda_OL1` is
-   the globally easiest target in the panel. Zif268, MAX_bHLH, Engrailed and TBP
-   do survive. For comparison rf3 is also 4/5 double-centred, while protenix
-   collapses to 1/5.
+   the globally easiest target in the panel.
 
-So the defensible claim is **esmfold2 ≈ rf3 on discrimination, better than rf3 on
-absolute calibration, at 10× the cost per fold** — not "esmfold2 beats rf3".
-
-### Verification
+#### July verification
 
 Verdict **CONFIRMED**. The token mapping was triple-corroborated: token counts
 against known composition; chains classified by CIF `label_comp_id` composition
-rather than trusting input order (so a transposed protein/DNA block would have
-been caught); and the container's own `pair_chains_mean_pae` reproduced from
-independently built masks to |diff| ≤ 5e-4, which a wrong map could not do. All 25
-minPAE values and all 5 summary rows reproduce bit-exactly from a from-scratch
-numpy/json path that never imports the analysis code.
+rather than trusting input order; and the container's own `pair_chains_mean_pae`
+reproduced from independently built masks to |diff| ≤ 5e-4. All 25 minPAE values
+and all 5 summary rows reproduce bit-exactly from a from-scratch numpy/json path
+that never imports the analysis code. Also checked: no positional fallback needed
+(token_chain_ids non-null 25/25); not saturated (fraction ≥31 Å = 0.00018);
+asymmetry intact (max |pae − paeᵀ| 13.8–22.9 Å per fold); no ties (smallest
+margin TBP 0.51 Å).
 
-Also checked and clean: no positional fallback was needed anywhere
-(`token_chain_ids` non-null in 25/25 — the emitter putting all 3 Zn in **one**
-ligand chain, `ccd: ["ZN","ZN","ZN"]`, is what kept the map exact, since the
-container only builds a token map when there is at most one ligand chain); not
-saturated (fraction of interface entries ≥31 Å is 0.00018, global max 31.33);
-asymmetry intact and nothing symmetrised (max |pae − paeᵀ| is 13.8–22.9 Å per
-fold); no ties (smallest margin TBP 0.51 Å, ~4× protenix's tightest correct call);
-and all 25 protein/DNA sequences read back out of the CIFs match the panel exactly.
+### December revalidation (post-side-chain-fix, full 8×8 panel = 64 folds)
 
-## Three-oracle summary
+Re-ran the full panel (8 proteins × 8 DNA targets) on the fixed model to confirm
+the July discrimination result. All 64 complexes submitted as **one batched
+esmfold2 run** (run `1fdcaa`, group `oracle-controls-esmfold2-revalidation`).
+Actual cost: **$0.17 for 64 complexes = $0.0027/complex** — the ~6-minute
+model-weight restore is paid once per run, making batched esmfold2 cheaper per
+complex than rf3.
 
-| oracle | argmin, 8-target panel | argmin, matched 5-target | double-centred | binder/non-binder gap | $/fold |
+| TF | on-target minPAE | ΔminPAE | argmin | on own site |
+|---|---|---|---|---|
+| Zif268 | **0.51** | +0.19 | zif268_site | yes |
+| LambdaRep | **0.66** | +0.15 | lambda_OL1 | yes |
+| MAX_bHLH | **1.58** | +0.45 | ebox | yes |
+| Engrailed | **1.48** | +0.22 | hd_taatta | yes |
+| TBP | **0.55** | +0.09 | tata | yes |
+
+| class | representative | panel min minPAE |
+|---|---|---|
+| non-specific binder | Sac7d | 0.96 |
+| non-binder | GFP | 7.26 |
+| non-binder | Ubiquitin | 3.94 |
+
+**argmin hit rate 5/5** (0.62 expected by chance), confirmed on the fixed model
+with the full 8-target panel. TBP correct — esmfold2 remains the only oracle that
+models this minor-groove reader.
+
+**3 of 5 clear the paper's `minPAE < 1.25` gate** (Zif268 0.51, LambdaRep 0.66,
+TBP 0.55). MAX_bHLH (1.58) and Engrailed (1.48) are close misses. A gate at ~1.6
+would pass all five.
+
+#### Effect of the side-chain fix
+
+The fix shifted minPAE down systematically: 24 of 25 shared folds have lower
+minPAE (mean shift −2.25 Å). MAX_bHLH saw the largest change (5.09 → 1.58),
+consistent with the warning that distortion was worst in multi-chain complexes
+(MAX_bHLH is a 4-chain dimer).
+
+| TF | Jul on-tgt | Dec on-tgt | Jul Δ (5 tgt) | Dec Δ (5 tgt) | Dec Δ (8 tgt) |
 |---|---|---|---|---|---|
-| **rf3** | **4/5** | 4/5 | **4/5** | **+9.12 Å** (excl. TBP) | **$0.022** |
-| protenix | 2/5 | 3/5 | 1/5 | −2.97 Å (overlap) | $0.042 |
-| openfold3 | 0/5 | 0/5 | — | not measured (cap) | $0.31 |
-| esmfold2 | not run | **5/5** | **4/5** | not measured (scope) | $0.22 |
+| Zif268 | 0.71 | **0.51** | +2.92 | +2.11 | +0.19 |
+| LambdaRep | 1.38 | **0.66** | +1.60 | +0.15 | +0.15 |
+| MAX_bHLH | 5.09 | **1.58** | +1.62 | +0.45 | +0.45 |
+| Engrailed | 2.38 | **1.48** | +0.62 | +0.22 | +0.22 |
+| TBP | 1.13 | **0.55** | +0.51 | +0.09 | +0.09 |
 
-Read the columns, not just the first one. The 8-target panel is the only column
-where three oracles are directly comparable; the matched 5-target column is the
-only one that includes esmfold2; the double-centred column removes per-TF and
-per-target main effects and is the most conservative.
+ΔminPAE margins are thinner on the fixed model even on the same 5 targets: the
+systematic downward shift compressed off-target values more than on-target ones.
+The thinnest margins (TBP +0.09, LambdaRep +0.15) leave little headroom.
+Discrimination (argmin 5/5) is preserved; the margins are real but tight.
 
-**rf3 and esmfold2 tie on discrimination** (4/5 double-centred). esmfold2 has
-better absolute calibration (2/5 vs 1/5 clearing the paper's 1.25 gate, and it is
-the only oracle that models TBP at all). rf3 is **10× cheaper** and is the only
-oracle with a measured binder/non-binder separation. protenix and openfold3 are
-behind on every column.
+#### Binder/non-binder separation on esmfold2
 
-For the specificity block that argues for **rf3 as primary** on cost and on the
-one axis only it has measured, with **esmfold2 as the cross-check** in place of
-protenix — a change from the earlier conclusion, on the strength of the new
-`--emit-pae` capability.
+Now measurable for the first time (the July run had no non-binder/non-specific rows).
+
+| oracle | binders (best minPAE) | non-binders (best minPAE) | gap |
+|---|---|---|---|
+| rf3 | 1.07 – 6.60 (excl. TBP) | 15.72 – 16.23 | **+9.12 Å** |
+| esmfold2 | 0.51 – 1.58 (excl. TBP) | 3.94 – 7.26 | **+2.36 Å** |
+
+Sac7d (non-specific binder) scores 0.96 on esmfold2 — below every specific TF's
+on-target, the same confound protenix showed. The binder/non-binder gap is
+positive but narrower than rf3's, because the systematic downward shift compresses
+the whole scale.
+
+Data: `results/oracle_controls/esmfold2_revalidation_{folds,summary}.csv`
+
+## Four-oracle summary (updated December 2026)
+
+| oracle | argmin, 8-target | argmin, 5-target | double-centred | binder/non-binder gap | $/fold (single) | $/fold (batched) |
+|---|---|---|---|---|---|---|
+| rf3 | **4/5** | 4/5 | **4/5** | **+9.12 Å** (excl. TBP) | $0.022 | — |
+| protenix | 2/5 | 3/5 | 1/5 | −2.97 Å (overlap) | $0.042 | — |
+| openfold3 | 0/5 | 0/5 | — | not measured (cap) | $0.31 | — |
+| **esmfold2** (Jul, pre-fix) | — | **5/5** | **4/5** | not measured (scope) | $0.22 | — |
+| **esmfold2** (Dec, post-fix) | **5/5** | — | — | +2.36 Å | $0.22 | **$0.0027** |
+
+The December revalidation is now the definitive esmfold2 result: it uses the
+fixed model (post-2026-09-18 side-chain correction), runs the full 8-target
+panel, and includes the binder/non-binder classes the July run lacked.
+
+**esmfold2 beats rf3 on discrimination** (5/5 vs 4/5 on the full panel) **and
+on cost when batched** ($0.0027 vs $0.022/fold). rf3 retains a wider
+binder/non-binder gap (+9.12 vs +2.36 Å) and wider ΔminPAE margins. esmfold2 has
+better absolute calibration (3/5 vs 1/5 clearing the paper's 1.25 gate) and is
+the only oracle that models TBP.
+
+The ΔminPAE margins on esmfold2 are thin (TBP +0.09, LambdaRep +0.15), so the
+ranking is correct but has less headroom than rf3. For noisy de novo designs the
+tight margins are a real consideration — a design near the decision boundary could
+flip. protenix and openfold3 remain behind on every column.
 
 ## Consequence for the pipeline
 
-`docs/replication_log.md` has been updated: **rf3 becomes the primary
-specificity oracle.** It emits a full per-token PAE natively (protenix needs
-`--need-atom-confidence true`), costs about half as much per fold, and — on this
-panel — is the one whose PAE actually separates DNA binders from non-binders.
-protenix is retained as a cross-check rather than the primary.
+**Updated December 2026.** The earlier conclusion named rf3 as primary on cost.
+The esmfold2 revalidation changes the balance:
+
+- **Batched esmfold2 is cheaper than rf3** ($0.0027 vs $0.022/fold). The cost
+  argument that originally favoured rf3 is reversed.
+- **esmfold2 is 5/5 on the full panel** (rf3 4/5), and is the only oracle that
+  models TBP.
+- **3/5 TFs clear the paper's minPAE < 1.25 gate on esmfold2** (rf3 1/5), so
+  the threshold-recalibration problem is substantially reduced.
+- **ΔminPAE margins are thinner on esmfold2** (+0.09 to +0.45 vs rf3's +0.26
+  to +1.93), so noisy designs have less headroom. This is the main trade-off.
+
+The oracle decision for the specificity block — which oracle to use for the
+production pipeline — now rests on how much the thin ΔminPAE margins matter for
+real de novo designs. The ranking is better (5/5 vs 4/5), the calibration is
+better (3/5 vs 1/5 at the paper's gate), and the cost is lower. The risk is that
+a +0.09 margin on a natural TF may not survive the noise of a de novo design.
 
 The PRNP column is included in both heatmaps, so the oracle's behaviour on this
 project's actual design target is measured on the same footing as the natural

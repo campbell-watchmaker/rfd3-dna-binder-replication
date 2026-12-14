@@ -1,0 +1,9 @@
+protein,klass,n_dna,on_target,min_pae_on_target,delta_min_pae,min_pae_min,min_pae_max,min_pae_mean,spread,argmin_dna,argmin_is_on_target
+Engrailed,specific,8,hd_taatta,1.4775,0.2168,1.4775,6.207,2.9634,4.7295,hd_taatta,True
+GFP,nonbinder,8,,,,7.2617,15.5391,10.1055,8.2774,scramble,
+LambdaRep,specific,8,lambda_OL1,0.6631,0.1509,0.6631,3.082,1.4906,2.4189,lambda_OL1,True
+MAX_bHLH,specific,8,ebox,1.5781,0.4492,1.5781,9.9219,4.8098,8.3438,ebox,True
+Sac7d,nonspecific_binder,8,,,,0.9556,12.3281,4.2207,11.3725,zif268_site,
+TBP,specific,8,tata,0.5508,0.0879,0.5508,2.5996,1.1637,2.0488,tata,True
+Ubiquitin,nonbinder,8,,,,3.9395,17.3125,10.1863,13.373,zif268_site,
+Zif268,specific,8,zif268_site,0.5112,0.1934,0.5112,10.1875,4.4659,9.6763,zif268_site,True

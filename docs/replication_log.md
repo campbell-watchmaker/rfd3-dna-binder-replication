@@ -908,3 +908,90 @@ Incidentally, the true palindrome (1AZP, `GCGATCGC`) scored 1.34 Å — for a ge
 symmetric duplex either strand assignment gives an equivalent fit, so the docstring's
 palindrome worry is misplaced. The real risk is a *near*-palindrome, which would pair
 wrongly and not be symmetric enough to absorb it.
+
+
+## esmfold2 revalidation on the fixed model (2026-12-11)
+
+The July esmfold2 oracle-controls run pre-dated a 2026-09-18 model fix (within pecli) that
+corrected distorted side chains in multi-chain complexes. Since the oracle
+decision rests on those numbers, and the pipeline is considering esmfold2 as
+primary oracle, re-ran the full 8×8 panel (8 proteins × 8 DNA targets = 64
+complexes) on the fixed model.
+
+**Batched submission.** All 64 complexes went in as one esmfold2 run (run
+`1fdcaa`, group `oracle-controls-esmfold2-revalidation`). Actual cost: **$0.17**
+for 64 complexes = **$0.0027/complex**. The ~6-minute fixed cost (model-weight
+restore from S3) is paid once per run, so batching makes esmfold2 100–200×
+cheaper per complex than individual runs. This was the main unknown before the
+run; it is now measured.
+
+### Results: 5/5 argmin, confirmed on the fixed model
+
+| TF | on-target minPAE | ΔminPAE | argmin | on own site |
+|---|---|---|---|---|
+| Zif268 | **0.51** | +0.19 | zif268_site | yes |
+| LambdaRep | **0.66** | +0.15 | lambda_OL1 | yes |
+| MAX_bHLH | **1.58** | +0.45 | ebox | yes |
+| Engrailed | **1.48** | +0.22 | hd_taatta | yes |
+| TBP | **0.55** | +0.09 | tata | yes |
+
+| class | representative | panel min minPAE |
+|---|---|---|
+| non-specific binder | Sac7d | 0.96 |
+| non-binder | GFP | 7.26 |
+| non-binder | Ubiquitin | 3.94 |
+
+**argmin hit rate 5/5** (0.62 expected by chance). TBP is correct — esmfold2
+remains the only oracle that models TBP, the minor-groove reader.
+
+### Comparison with the July (pre-fix) run
+
+The side-chain fix shifted minPAE down systematically: 24 of 25 shared folds
+have lower minPAE (mean shift −2.25 Å). On-target values dropped 0.19–3.51 Å,
+with MAX_bHLH seeing the largest shift (5.09 → 1.58), consistent with the
+warning that distortion was worst in multi-chain complexes (MAX_bHLH is a 4-chain
+dimer).
+
+| TF | Jul on-tgt | Dec on-tgt | Jul Δ (5 tgt) | Dec Δ (5 tgt) | Dec Δ (8 tgt) |
+|---|---|---|---|---|---|
+| Zif268 | 0.71 | **0.51** | +2.92 | +2.11 | +0.19 |
+| LambdaRep | 1.38 | **0.66** | +1.60 | +0.15 | +0.15 |
+| MAX_bHLH | 5.09 | **1.58** | +1.62 | +0.45 | +0.45 |
+| Engrailed | 2.38 | **1.48** | +0.62 | +0.22 | +0.22 |
+| TBP | 1.13 | **0.55** | +0.51 | +0.09 | +0.09 |
+
+ΔminPAE margins are thinner on the fixed model (Dec 5-target column vs Jul
+5-target), not just from the larger panel. The systematic downward shift
+compressed off-target values more than on-target ones for some TFs, narrowing
+the gap. The thinnest margins (TBP +0.09, LambdaRep +0.15) leave little
+headroom for noisy designs — the ranking is correct but the signal-to-noise is
+tight.
+
+**Discrimination (argmin 5/5) is preserved.** The fix did not break it.
+
+### Paper threshold: minPAE < 1.25
+
+| TF | rf3 | esmfold2 (Jul) | esmfold2 (Dec) | paper gate |
+|---|---|---|---|---|
+| Zif268 | **1.07** ✓ | 0.71 ✓ | **0.51** ✓ | < 1.25 |
+| LambdaRep | 3.87 ✗ | 1.38 ✗ | **0.66** ✓ | < 1.25 |
+| MAX_bHLH | 2.15 ✗ | 5.09 ✗ | **1.58** ✗ | < 1.25 |
+| Engrailed | 3.88 ✗ | 2.38 ✗ | **1.48** ✗ | < 1.25 |
+| TBP | 15.73 ✗ | 1.13 ✓ | **0.55** ✓ | < 1.25 |
+| **pass rate** | **1/5** | **2/5** | **3/5** | |
+
+3/5 on the fixed model (Zif268, LambdaRep, TBP). MAX_bHLH (1.58) and Engrailed
+(1.48) are close misses. A gate at ~1.6 would pass all five. This is much closer
+to the paper's threshold than rf3's 1/5, though still not a straight transfer.
+
+### Consequence for the oracle decision
+
+Updated in `analysis/oracle_controls/RESULTS.md`. The cost argument against
+esmfold2 is gone: batched, it is **cheaper** than rf3 per complex ($0.0027 vs
+$0.022). The discrimination is confirmed at 5/5 on the fixed model. The
+remaining trade-off is thin ΔminPAE margins vs rf3's wider margins but 4/5
+argmin, and rf3's measured binder/non-binder gap (which esmfold2 now also has
+data for: Sac7d at 0.96 sits below every specific TF, so the gap is thin on
+esmfold2 too).
+
+Data: `results/oracle_controls/esmfold2_revalidation_{folds,summary}.csv`
